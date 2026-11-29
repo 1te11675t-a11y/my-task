@@ -399,6 +399,18 @@
   .b-cal .d .e { font-size: min(.8vw, 1.65vh); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     border-left: .35vh solid var(--c, var(--accent2)); padding-left: .3vw; margin-top: .2vh; color: var(--text); }
   .b-cal .d .more { font-size: min(.75vw, 1.5vh); color: var(--muted); }
+  /* 日中だけ、カレンダーの背景を月替わりの猫の写真にする（⚙で切替） */
+  .b-catphoto { position: relative; border-radius: 1.4vh; overflow: hidden; background: var(--panel) center / cover no-repeat; padding: .6vh .5vw .2vh; }
+  .b-catphoto::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(14,17,23,.12), rgba(14,17,23,.3)); }
+  .b-catphoto .b-cal { position: relative; }
+  .b-catphoto .b-cal .dow { color: #fff; font-weight: 600; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .b-catphoto .b-cal .dow.sun { color: #ffc0c0; } .b-catphoto .b-cal .dow.sat { color: #b7d0ff; }
+  .b-catphoto .b-cal .d { background: rgba(14,17,23,.38); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .b-catphoto .b-cal .d .n { font-weight: 700; }
+  .b-catphoto .b-cal .d.out { background: transparent; opacity: .55; }
+  .b-catphoto .b-cal .d.today { background: rgba(34,40,56,.62); }
+  .b-catphoto .b-cal .d .e { background: rgba(14,17,23,.45); }
+  .b-catcredit { position: relative; display: block; text-align: right; font-size: min(.7vw, 1.4vh); padding: .3vh .2vw; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
 
   .b-days { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vw; min-height: 0; }
   .b-day { background: var(--panel); border: 1px solid var(--border); border-radius: 1.2vh; padding: 1.4vh 1.2vw;
@@ -2425,7 +2437,7 @@ function openDataSheet() {
 
 const BOARD = new URLSearchParams(location.search).has("board");
 const LS_BOARD = "private_task_board";
-let boardCfg = { place: "", lat: null, lon: null, dimFrom: "22:00", dimTo: "06:00" };
+let boardCfg = { place: "", lat: null, lon: null, dimFrom: "22:00", dimTo: "06:00", catBg: true };
 let boardWx = { at: 0, data: null, err: "" };
 let boardWake = null;
 let boardMin = "";
@@ -2624,7 +2636,17 @@ function boardCalendar(byDay, today) {
     });
     grid.appendChild(c);
   }
-  box.appendChild(grid);
+  /* 猫の写真は日中だけ（「夜は暗くする」時間帯は出さない） */
+  if (boardCfg.catBg && !boardDimNow(n)) {
+    const [author, lic] = CAT_PHOTOS[mo];
+    const ph = el("div", "b-catphoto");
+    ph.style.backgroundImage = `url("cats/${pad2(mo + 1)}.jpg")`;
+    ph.appendChild(grid);
+    ph.appendChild(el("small", "b-catcredit", `📷 ${author} / ${lic}（Wikimedia Commons）`));
+    box.appendChild(ph);
+  } else {
+    box.appendChild(grid);
+  }
   return box;
 }
 
@@ -2830,6 +2852,15 @@ function openBoardSheet() {
       boardCfg.dimFrom = toTime(f.value) || "00:00"; boardCfg.dimTo = toTime(t.value) || "00:00";
       saveBoardCfg(); render();
     }));
+
+    const cat = el("label", "chk");
+    cat.style.marginTop = "12px";
+    const cc = el("input");
+    cc.type = "checkbox"; cc.checked = !!boardCfg.catBg;
+    cc.addEventListener("change", () => { boardCfg.catBg = cc.checked; saveBoardCfg(); render(); });
+    cat.appendChild(cc);
+    cat.appendChild(el("span", null, "カレンダーの背景を猫の写真にする（日中だけ。暗くする時間帯は出さない）"));
+    sheet.appendChild(cat);
 
     const acts = el("div", "grid2");
     acts.style.marginTop = "16px";
