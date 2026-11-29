@@ -527,20 +527,20 @@ let syncTimer = null;
 let syncPending = null;
 let prefs = { showDone: false, listFilter: "open", simple: false, shareNew: false, catBg: true };
 
-/* カレンダーの背景にする猫の写真（月ごと）。どれも Wikimedia Commons の自由ライセンス写真（表記が条件なので下に出す） */
+/* カレンダーの背景にするシャム猫の写真（月ごと）。どれも Wikimedia Commons の自由ライセンス写真（表記が条件なので下に出す） */
 const CAT_PHOTOS = [
-  ["Stephen Whitehead", "CC BY 2.0", "Lionel_in_Snow_-_British_Shorthair_cat_(white_with_lilac_points)_(5512525571).jpg"],
-  ["MiNe", "CC BY 2.0", "2008-11-28_calico_kitten_observing_an_electrical_space_heater.jpg"],
-  ["Ingredia", "CC BY-SA 4.0", "4_kittens_in_het_gras.jpg"],
-  ["Flavia Brilli", "CC BY-SA 4.0", "Cat_and_Purple_Tulip_in_garden_by_Flavia_Brilli.jpg"],
-  ["Felinlove", "CC BY-SA 4.0", "Oriental_Shorthair_kittens.jpg"],
-  ["KKPCW (Kyu3)", "CC BY-SA 4.0", "Hydrangea_macrophylla_and_cat_-_1.jpg"],
-  ["Gerda Arendt", "CC0", "Porto_da_Cruz,_Madeira,_cat_on_pebble_beach.jpg"],
-  ["Guilhem Vellut", "CC BY 2.0", "Sleeping_cat_@_Kuzuharaoka_Shrine_@_Kamakura_(13897708032).jpg"],
-  ["Kwonjisoo707", "CC BY-SA 4.0", "Sunbathing_Cat.jpg"],
-  ["Marathon", "CC BY-SA 2.0", "Cat_and_a_pumpkin_-_geograph.org.uk_-_5184956.jpg"],
-  ["Spike Summers", "CC BY 2.0", "Autumn_Cat_(50539661798).jpg"],
-  ["Reba Spike", "CC BY 2.0", "Christmas_Cat_Photography_(50735100323).jpg"],
+  ["Loïc Dreux", "CC BY-SA 3.0", "Chats_siamois_seal_point.jpg"],
+  ["Jenn", "CC BY 2.0", "Siamese_2.jpg"],
+  ["Gato Preto", "CC BY-SA 4.0", "Gato_Siamês_na_relva_com_a_cauda_levantada.jpg"],
+  ["Arantz", "CC BY-SA 3.0", "Siamese_kitten.jpg"],
+  ["Alexandr frolov", "CC BY-SA 4.0", "Siamese_cat_of_Altai_shepherds.jpg"],
+  ["Felinlove", "CC BY-SA 4.0", "Siamese_kitten_(modern).jpg"],
+  ["Alexandr frolov", "CC BY-SA 4.0", "Siamese_cat_in_the_Altai.jpg"],
+  ["Philipp Vujic", "CC BY-SA 4.0", "Seal_point_Blue_Eyed_Cat.jpg"],
+  ["Dielquo", "CC BY-SA 4.0", "Surprised_Siamese_cat_in_suburb_nature.jpg"],
+  ["Rick Truter", "CC BY 2.0", "Two_Siamese_cats.jpg"],
+  ["Wiki wolwa", "CC BY 4.0", "Siamese_cat_outside.jpg"],
+  ["Guido T", "CC BY 2.0", "Black_point_Siamese_kitten_(Newton_&_Tequila).jpg"],
 ];
 let view = "today";
 let undoStack = [];
