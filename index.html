@@ -2490,7 +2490,71 @@ async function boardFetchWx(force) {
   } catch (e) {
     boardWx.err = String(e.message || e).slice(0, 30);
   }
+  /* 天気・降水確率は気象庁の予報（一般の天気予報と同じ基準）。取れないときは Open-Meteo の値で出す */
+  try {
+    boardWx.jma = await boardFetchJma();
+    boardWx.jmaErr = "";
+  } catch (e) {
+    boardWx.jmaErr = String(e.message || e).slice(0, 30);
+  }
   render();
+}
+
+/* 緯度経度 → 気象庁の予報区（一次細分区域）。国土地理院の逆ジオコーダで市区町村コードを出し、
+   気象庁の area.json で 市区町村 → class15 → class10（例: 東京地方）→ 府県予報区 とたどる。結果は boardCfg に保存 */
+async function boardJmaResolve() {
+  const key = Number(boardCfg.lat).toFixed(3) + "," + Number(boardCfg.lon).toFixed(3);
+  if (boardCfg.jmaKey === key && boardCfg.jmaOffice && boardCfg.jmaArea) return;
+  const g = await (await fetch("https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat="
+    + Number(boardCfg.lat).toFixed(5) + "&lon=" + Number(boardCfg.lon).toFixed(5))).json();
+  const muni = g && g.results && g.results.muniCd;
+  if (!muni) throw new Error("気象庁の地域が見つかりません");
+  const a = await (await fetch("https://www.jma.go.jp/bosai/common/const/area.json")).json();
+  const m = String(muni).padStart(5, "0");
+  /* 政令市の区は市のコード（例: 名古屋市中村区 23105 → 名古屋市 2310000）で載っている */
+  /* 浜松市のように市が南部・北部に分かれている所は 2213001 のような末尾になるので前方一致でも探す */
+  const byPrefix = p => { const k = Object.keys(a.class20s).find(x => x.startsWith(p)); return k ? a.class20s[k] : null; };
+  const c20 = a.class20s[m + "00"] || byPrefix(m) || a.class20s[m.slice(0, 4) + "000"] || byPrefix(m.slice(0, 4))
+    || a.class20s[m.slice(0, 3) + "0000"];
+  let c10code = null;
+  if (c20 && a.class15s[c20.parent]) c10code = a.class15s[c20.parent].parent;
+  if (!c10code || !a.class10s[c10code]) throw new Error("気象庁の地域が見つかりません");
+  boardCfg.jmaKey = key;
+  boardCfg.jmaArea = c10code;
+  boardCfg.jmaAreaName = a.class10s[c10code].name;
+  /* 奄美地方（460040）の予報は鹿児島県（460100）のファイルに入っている */
+  boardCfg.jmaOffice = ({ "460040": "460100" })[a.class10s[c10code].parent] || a.class10s[c10code].parent;
+  saveBoardCfg();
+}
+async function boardFetchJma() {
+  await boardJmaResolve();
+  const r = await fetch("https://www.jma.go.jp/bosai/forecast/data/forecast/" + boardCfg.jmaOffice + ".json");
+  const d = await r.json();
+  const ts = d && d[0] && d[0].timeSeries;
+  if (!ts || !ts[0] || !ts[1]) throw new Error("気象庁の予報が読めません");
+  const pick = s => s.areas.find(x => x.area && x.area.code === boardCfg.jmaArea) || s.areas[0];
+  const days = {}, pops = {};
+  const a0 = pick(ts[0]);
+  ts[0].timeDefines.forEach((t, i) => {
+    days[t.slice(0, 10)] = { code: a0.weatherCodes && a0.weatherCodes[i], text: String((a0.weathers || [])[i] || "").replace(/[\s　]+/g, "") };
+  });
+  const a1 = pick(ts[1]);
+  ts[1].timeDefines.forEach((t, i) => {
+    const day = t.slice(0, 10), slot = Math.floor(Number(t.slice(11, 13)) / 6);
+    const v = (a1.pops || [])[i];
+    if (v === "" || v == null) return;
+    (pops[day] = pops[day] || [null, null, null, null])[slot] = Number(v);
+  });
+  return { days, pops, area: a0.area ? a0.area.name : boardCfg.jmaAreaName, report: d[0].reportDatetime };
+}
+/* 気象庁の天気コード（100番台=晴れ, 200=くもり, 300=雨, 400=雪）。マークは主の天気、細かい変化は文で出す */
+function jmaIcon(code, text) {
+  const c = String(code || "")[0];
+  if (c === "1") return /くもり|曇/.test(text) ? "🌤" : "☀";
+  if (c === "2") return /晴/.test(text) ? "⛅" : "☁";
+  if (c === "3") return /雪/.test(text) ? "🌨" : "🌧";
+  if (c === "4") return "🌨";
+  return "・";
 }
 
 /* 室内の温湿度・電池（SwitchBot）。取り先は2つ:
@@ -2713,7 +2777,8 @@ function renderBoard() {
     const wx = el("div", "b-wx");
     [0, 1].forEach(i => {
       if (!d.time || !d.time[i]) return;
-      const w = wxOf(d.weather_code[i]);
+      const jd = boardWx.jma && boardWx.jma.days[d.time[i]];
+      const w = jd && jd.text ? { ic: jmaIcon(jd.code, jd.text), tx: jd.text } : wxOf(d.weather_code[i]);
       const box = el("div", "w");
       box.appendChild(el("div", "k", (i === 0 ? "今日" : "明日") + (boardCfg.place ? "　" + boardCfg.place : "")
         + (i === 0 && cur.temperature_2m != null ? `　いま ${Math.round(cur.temperature_2m)}°` : "")));
@@ -2726,8 +2791,18 @@ function renderBoard() {
       line.appendChild(el("span", "hi", Math.round(d.temperature_2m_max[i]) + "°"));
       line.appendChild(document.createTextNode(" / "));
       line.appendChild(el("span", "lo", Math.round(d.temperature_2m_min[i]) + "°"));
-      const pp = d.precipitation_probability_max && d.precipitation_probability_max[i];
-      if (pp != null) line.appendChild(document.createTextNode(`　☂ ${pp}%`));
+      const jp = boardWx.jma && boardWx.jma.pops[d.time[i]];
+      if (jp) {
+        /* 気象庁の6時間ごと（0-6/6-12/12-18/18-24時）。過ぎた時間帯は「－」 */
+        const ps = el("span", null, "☂ " + jp.map(v => v == null ? "－" : v).join("/") + "%");
+        ps.style.whiteSpace = "nowrap";
+        ps.title = "気象庁の降水確率（0-6/6-12/12-18/18-24時）";
+        line.appendChild(document.createTextNode("　"));
+        line.appendChild(ps);
+      } else {
+        const pp = d.precipitation_probability_max && d.precipitation_probability_max[i];
+        if (pp != null) line.appendChild(document.createTextNode(`　☂ ${pp}%`));
+      }
       box.appendChild(line);
       wx.appendChild(box);
     });
@@ -2752,6 +2827,7 @@ function renderBoard() {
   else if (share.lastError) foot.appendChild(el("span", "err", "同期失敗: " + share.lastError));
   else foot.appendChild(el("span", null, share.lastSync ? "最終同期 " + timeStr(new Date(share.lastSync)) : "同期待ち…"));
   if (boardWx.err) foot.appendChild(el("span", "err", "天気: " + boardWx.err));
+  else if (boardWx.data && boardWx.jmaErr) foot.appendChild(el("span", "err", "気象庁: " + boardWx.jmaErr));
   const gear = el("button", null, "⚙ 設定");
   gear.addEventListener("click", openBoardSheet);
   foot.appendChild(gear);
@@ -2833,10 +2909,12 @@ function openBoardSheet() {
     find.addEventListener("click", search);
     q.addEventListener("keydown", e => { if (e.key === "Enter") search(); });
     if (boardCfg.lat != null) {
+      sheet.appendChild(el("div", "muted", "天気・降水確率: 気象庁" + (boardCfg.jmaAreaName ? "（" + boardCfg.jmaAreaName + "）" : "")
+        + "　気温: Open-Meteo"));
       const off = el("button", "w100", "天気を表示しない");
       off.style.marginTop = "8px";
       off.addEventListener("click", () => {
-        boardCfg.place = ""; boardCfg.lat = null; boardCfg.lon = null; boardWx.data = null; boardWx.err = "";
+        boardCfg.place = ""; boardCfg.lat = null; boardCfg.lon = null; boardWx.data = null; boardWx.err = ""; boardWx.jma = null;
         saveBoardCfg(); closeSheet(); render();
       });
       sheet.appendChild(off);
